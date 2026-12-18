@@ -23,6 +23,8 @@ from typing import Any
 
 from server.meko import MekoError, MekoMCP
 
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
 KINDS = (
     "goal",
     "constraint",
@@ -237,18 +239,43 @@ class LocalMemory:
 class MemoryService:
     """Local mirror + optional Meko write-through."""
 
-    def __init__(self, api_key: str = "", namespace: str = "kim", meko: MekoMCP | None = None):
+    def __init__(
+        self,
+        api_key: str = "",
+        namespace: str = "kim",
+        meko: MekoMCP | None = None,
+        session_id: str = "gieok-demo",
+    ):
         self.local = LocalMemory(namespace)
-        self._meko = meko if meko is not None else (MekoMCP(api_key, timeout=20.0) if api_key else None)
+        self._meko = meko if meko is not None else (MekoMCP(api_key, timeout=30.0) if api_key else None)
+        self._session_id = session_id
         self.datapack_id = ""
         self.write_log: list[dict[str, Any]] = []
         self.degraded = False
         self._failures = 0
+        self.promoted_to_meko = False
 
     # -- configuration ---------------------------------------------------------
 
     def bind(self, datapack_id: str) -> None:
         self.datapack_id = datapack_id
+
+    async def ensure_datapack(self, name_or_id: str = "") -> str:
+        """Meko needs the datapack UUID; the demo is written with its name."""
+        wanted = name_or_id or self.datapack_id or "gieok-household-kim"
+        if _UUID_RE.match(wanted):
+            self.datapack_id = wanted
+            return wanted
+        if self._meko is None:
+            self.datapack_id = wanted
+            return wanted
+        conv = await self._conversation("planner")
+        for pack in await self._meko.list_datapacks(conv):
+            name = pack.get("datapack_name") or pack.get("name")
+            if name == wanted:
+                self.datapack_id = pack.get("datapack_id") or pack.get("id") or wanted
+                return self.datapack_id
+        raise MekoError(f"Meko datapack '{wanted}' not found — run scripts/seed_datapack.py first")
 
     @property
     def live(self) -> bool:
@@ -262,7 +289,8 @@ class MemoryService:
             "datapack": self.datapack_id or None,
             "label": "Meko memory" if self.live and not self.degraded else "Local fallback memory",
             "note": (
-                "Writes go to Meko (memory_add) and recall uses Meko memory_search."
+                "Writes go to Meko (memory_add) and recall uses Meko memory_search, both "
+                "nested under one Meko conversation per agent."
                 if self.live and not self.degraded
                 else "No MEKO_API_KEY: the deterministic local store answers every call. "
                 "Add the key to .env and restart to switch to Meko — no code change."
@@ -295,9 +323,19 @@ class MemoryService:
         )
         if self._meko is not None and not self.degraded:
             try:
-                res = await self._meko.memory_add(text, self.datapack_id or "gieok-household-kim")
+                conv = await self._conversation(agent)
+                dpk = await self.ensure_datapack()
+                res = await self._meko.memory_add(
+                    text,
+                    dpk,
+                    agent_id=_agent_id(agent),
+                    conversation_id=conv,
+                )
                 item.source = "meko"
                 item.meko_id = _meko_memory_id(res)
+                self.write_log.append(
+                    {"memory": item.id, "meko_id": item.meko_id, "agent": agent, "conversation": conv}
+                )
             except (MekoError, Exception) as exc:  # noqa: BLE001 - never break the demo
                 item.source = "local"
                 self._note_failure(exc, {"memory": item.id})
@@ -305,23 +343,37 @@ class MemoryService:
 
     async def promote(self, memory_id: str) -> MemoryItem:
         item = self.local.promote(memory_id)
+        self.promoted_to_meko = False
         if self._meko is not None and item.meko_id:
             try:
-                await self._meko.call_tool(
-                    "promote_memory",
-                    {"memory_id": item.meko_id, "datapack_id": self.datapack_id},
+                conv = await self._conversation(item.agent)
+                res = await self._meko.memory_promote(
+                    [item.meko_id], datapack_id=await self.ensure_datapack(), conversation_id=conv
                 )
-            except (MekoError, Exception):  # noqa: BLE001 - MCP tool name may differ
-                self.write_log.append({"promote": memory_id, "error": "mcp promote unavailable"})
+                self.promoted_to_meko = bool(
+                    isinstance(res, dict)
+                    and (res.get("inserted_ids") or res.get("updated_ids"))
+                )
+                self.write_log.append(
+                    {"promote": memory_id, "meko_id": item.meko_id, "result": _short(res)}
+                )
+            except (MekoError, Exception) as exc:  # noqa: BLE001 - the demo keeps its local badge
+                item.source = "local"
+                self.write_log.append({"promote": memory_id, "error": str(exc)[:200]})
         return item
 
     # -- recall ----------------------------------------------------------------
 
-    async def recall(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+    async def recall(self, query: str, limit: int = 5, agent: str = "planner") -> list[dict[str, Any]]:
         if self._meko is not None and not self.degraded:
             try:
+                conv = await self._conversation(agent)
                 res = await self._meko.memory_search(
-                    query, self.datapack_id or "gieok-household-kim", limit
+                    query,
+                    await self.ensure_datapack(),
+                    limit=limit,
+                    agent_id=_agent_id(agent),
+                    conversation_id=conv,
                 )
                 mapped = self._map_meko_hits(res)
                 if mapped:
@@ -329,6 +381,15 @@ class MemoryService:
             except (MekoError, Exception) as exc:  # noqa: BLE001 - fall through to local
                 self._note_failure(exc, {"recall": query[:40]})
         return self.local.search(query, limit)
+
+    async def _conversation(self, agent: str) -> str:
+        """One Meko conversation per agent; every tool call is nested under it."""
+        assert self._meko is not None
+        return await self._meko.conversation_for(
+            agent_id=_agent_id(agent),
+            title=f"Gieok · {agent}",
+            session_id=self._session_id,
+        )
 
     def _note_failure(self, exc: BaseException, context: dict[str, Any]) -> None:
         """One rejected call opens the circuit: the badge tells the user, not a spinner."""
@@ -351,16 +412,29 @@ class MemoryService:
             items = payload
         out: list[dict[str, Any]] = []
         index = {i.text: i for i in self.local.all()}
+        seen: dict[str, int] = {}
         for raw in items:
             if isinstance(raw, str):
                 text, score = raw, 0.8
             elif isinstance(raw, dict):
-                text = str(raw.get("text") or raw.get("content") or raw.get("memory") or "")
+                text = str(
+                    raw.get("memory")
+                    or raw.get("text")
+                    or raw.get("content")
+                    or ""
+                )
                 score = float(raw.get("score") or raw.get("similarity") or 0.8)
             else:
                 continue
             if not text:
                 continue
+            prior = seen.get(text)
+            if prior is not None:
+                # The same fact stored twice in Meko (re-run demo, re-seeded) is one hit.
+                if score > out[prior]["score"]:
+                    out[prior]["score"] = round(score, 3)
+                continue
+            seen[text] = len(out)
             mirrored = index.get(text)
             out.append(
                 {
@@ -372,7 +446,8 @@ class MemoryService:
                     "shared": bool(mirrored.shared) if mirrored else False,
                 }
             )
-        return out
+        out.sort(key=lambda h: -h["score"])
+        return out[:limit]
 
     def cite(self, memory_id: str) -> None:
         item = self.local.get(memory_id)
@@ -390,8 +465,26 @@ class MemoryService:
         }
 
 
-def _meko_memory_id(res: Any) -> str | None:
+def _agent_id(agent: str) -> str:
+    """Stable Meko agent name per Gieok role (its own vector bucket)."""
+    slug = re.sub(r"[^a-z0-9]+", "_", (agent or "planner").lower()).strip("_")
+    return f"gieok_{slug or 'planner'}"
+
+
+def _short(res: Any) -> Any:
     if isinstance(res, dict):
+        return {k: res[k] for k in list(res)[:4]}
+    return res
+
+
+def _meko_memory_id(res: Any) -> str | None:
+    """`memory_add` answers {"results": [{"id": ..., "memory": ..., "event": ...}]}."""
+    if isinstance(res, dict):
+        results = res.get("results")
+        if isinstance(results, list) and results and isinstance(results[0], dict):
+            first = results[0]
+            if isinstance(first.get("id"), str):
+                return first["id"]
         for key in ("memory_id", "id"):
             if isinstance(res.get(key), str):
                 return res[key]

@@ -71,7 +71,7 @@ deterministic memory store and says so in the UI (`local memory fallback`), so t
 demo is complete offline.
 
 ```bash
-pytest -q                              # 29 tests
+pytest -q                              # 29 tests (hermetic: the key is dropped)
 pip install -r requirements-dev.txt
 playwright install chromium
 python scripts/verify_demo.py          # drives all 3 sessions in a real browser
@@ -80,20 +80,41 @@ python scripts/verify_demo.py          # drives all 3 sessions in a real browser
 `verify_demo.py` starts the server, clicks through the demo, moves the sliders,
 opens a decision trace, asks the memory a question, prints a JSON report and exits
 non-zero if the browser console logs an error. It also writes
-`downloads/contextcon-gieok-demo.png`.
+`downloads/contextcon-gieok-demo.png`. On a container whose Chromium build lacks
+`libnspr4`, point it at a full build with `GIE0K_CHROME=/path/to/chrome`.
 
 ## Switching on Meko
 
 ```bash
 cp .env.example .env      # MEKO_API_KEY=mko_tkn_…
-python scripts/seed_datapack.py    # datapacks, artifact, 5 rule cards, seed memories
-uvicorn server.app:app --reload
+python scripts/seed_datapack.py    # datapack, household artifact, 4 rule cards as knowledge
+uvicorn server.app:app --reload    # UI badge: Meko memory · live
 ```
 
 With a key: memory writes go to Meko `memory_add`, recall goes to
-`memory_search`, and the UI badge turns to `Meko memory · live`. If Meko rejects a
-call the service degrades to the local store, marks itself `degraded`, and keeps
-the demo running — a failed key never breaks the screen.
+`memory_search`, the shared lesson goes through `memory_promote`, and the UI badge
+turns to `Meko memory · live`. If Meko rejects a call the service degrades to the
+local store, marks itself `degraded`, and keeps the demo running — a failed key
+never breaks the screen.
+
+### What the live API actually requires (verified 2026-12-18, free tier)
+
+These five facts are the difference between "works in a mock" and "works":
+
+1. **Every MCP tool call needs `conversation_id`** — even `datapack_list`, whose
+   schema marks it optional. Gieok opens one Meko conversation per agent
+   (`conversation_create` with a stable `session_id`) and nests every write, search
+   and promotion under it, so the portal shows the demo's traces in order.
+2. **`memory_add` returns the platform id** as `results[0].id`. That id — not the
+   local `mem_kim_0014` — is what `memory_promote` accepts.
+3. **Knowledge upload is a presigned POST, not a PUT.** Meko returns an S3 policy
+   (`url` + `fields`) that pins the exact byte length and SHA-256; the fields must be
+   sent verbatim with the file last (a plain PUT answers `403`).
+4. **`memory_search` is cross-agent inside a datapack** (scoped by datapack + user),
+   so the tax agent really does read what the planner wrote — that is the sharing the
+   demo claims, not a local illusion.
+5. **The datapack is addressed by UUID**, not by name; `MemoryService.ensure_datapack`
+   resolves `gieok-household-kim` once and caches it.
 
 ## How memory works
 
@@ -152,9 +173,11 @@ tests/               29 tests: engine, memory, projections, API, chat, E2E drive
 ```
 
 Meko surfaces used: **datapack** (one household = one workspace), **memory**
-(facts with supersede + shared promotion), **knowledge** (rule cards), **decision
-traces** (per turn), and artifacts/seed scripts for the portal view. The keys stay
-server-side; `/api/health` never echoes them.
+(facts with supersede + shared promotion), **knowledge** (rule cards uploaded to the
+knowledge base), **decision traces** (per turn, nested under each agent's
+conversation), and artifacts for the portal view. The keys stay server-side;
+`/api/health` never echoes them, and the test suite drops the key so it never writes
+to the live account.
 
 ## HTTP API
 

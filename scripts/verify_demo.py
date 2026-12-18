@@ -101,7 +101,13 @@ def main() -> int:
         urllib.request.urlopen(req, timeout=5).read()
 
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            # Playwright's headless shell needs libnspr4, which this container lacks;
+            # the full Chromium build ships every dependency, so point at it when set.
+            launch_kwargs: dict[str, object] = {}
+            chrome = os.getenv("GIE0K_CHROME", "")
+            if chrome and Path(chrome).exists():
+                launch_kwargs["executable_path"] = chrome
+            browser = p.chromium.launch(**launch_kwargs)
             page = browser.new_page(viewport={"width": 1600, "height": 1120}, device_scale_factor=2)
             page.on(
                 "console",

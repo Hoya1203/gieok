@@ -92,14 +92,11 @@ async def health(probe: bool = False) -> dict[str, Any]:
     rest = MekoREST(_key())
     if probe:
         out["meko_unauthenticated"] = await rest.health()
-    try:
-        items = await rest.list_datapacks(limit=10)
-        out["meko"] = {
-            "configured": True,
-            "datapacks": {"count": len(items), "names": [i["datapack_name"] for i in items]},
-        }
-    except (MekoError, Exception) as exc:  # noqa: BLE001 - report, do not crash
-        out["meko"] = {"configured": True, "error": str(exc)[:300]}
+    out["meko"] = {
+        "configured": True,
+        "datapack": _memory.datapack_id or "unresolved (seed or first write resolves it)",
+        "label": _memory.describe()["label"],
+    }
     return out
 
 
@@ -226,8 +223,12 @@ async def add_memory(body: MemoryIn) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail="MEKO_API_KEY not set")
     mcp = MekoMCP(_key())
     try:
+        conv = await mcp.conversation_for(agent_id="gieok_api", title="Gieok · API")
         res = await mcp.memory_add(
-            body.text, body.datapack_id, **(({"agent_id": body.agent_id}) if body.agent_id else {})
+            body.text,
+            body.datapack_id,
+            agent_id=body.agent_id or "gieok_planner",
+            conversation_id=conv,
         )
     except MekoError as exc:
         raise HTTPException(status_code=502, detail=str(exc)[:300]) from exc
@@ -247,10 +248,21 @@ async def search(body: SearchIn) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail="MEKO_API_KEY not set")
     mcp = MekoMCP(_key())
     try:
+        conv = await mcp.conversation_for(agent_id="gieok_api", title="Gieok · API")
         if body.mode == "memory":
-            res = await mcp.memory_search(body.query, body.datapack_id, body.limit)
+            res = await mcp.memory_search(
+                body.query, body.datapack_id, limit=body.limit, conversation_id=conv
+            )
         else:
-            res = await mcp.context_search(body.query, body.datapack_id, body.limit)
+            res = await mcp.call_tool(
+                "context_search",
+                {
+                    "query": body.query,
+                    "datapack_id": body.datapack_id,
+                    "limit": body.limit,
+                    "conversation_id": conv,
+                },
+            )
     except MekoError as exc:
         raise HTTPException(status_code=502, detail=str(exc)[:300]) from exc
     return {"mode": body.mode, "meko": res}

@@ -840,6 +840,9 @@ class GieokDemo:
             confidence=0.88,
             shared=True,
         )
+        # Local store already marks it shared; Meko needs the explicit promotion so the
+        # claim on screen is something the datapack actually did.
+        await self.memory.promote(item.id)
 
         knowledge = self.knowledge.search("rate step buffer deposit principal protected", 2)
         because = self._cite(
@@ -878,7 +881,12 @@ class GieokDemo:
                     "id": "guard.shared_learning",
                     "check": "The learning is reusable by another agent",
                     "status": "pass",
-                    "detail": "Promoted to shared memory; the tax agent cites it without re-asking.",
+                    "detail": (
+                        "Promoted into Meko shared knowledge; the tax agent cites it without re-asking."
+                        if self.memory.promoted_to_meko
+                        else "Marked shared in the local store (no Meko key); the tax agent cites "
+                        "it from the same mirror."
+                    ),
                 },
             ]
         )
