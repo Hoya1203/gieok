@@ -12,8 +12,8 @@ Every number on screen comes from a deterministic Python engine, so a judge can
 recompute it by hand.
 
 **Live demo:** <https://gieok.onrender.com> — free plan, so the first request after
-15 idle minutes takes about 30 seconds. **Walkthrough video:** `submission/demo.mp4`
-(2:38). **Slides:** `submission/presentation.pdf`.
+15 idle minutes takes about 30 seconds. **Walkthrough video (2:40):**
+<https://youtu.be/T5wqIZP3lq4>. **Slides:** [`submission/presentation.pdf`](submission/presentation.pdf).
 
 ![Gieok, session 2: the plan diff and the memory panel](docs/demo.png)
 
