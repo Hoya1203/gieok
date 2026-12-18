@@ -1,0 +1,41 @@
+# Gieok 계획 규칙 — 파라미터로만 바꾼다 (코드 수정 없이 데모 변형 가능)
+version: 1
+
+priority_order:
+  - card_minimum
+  - emergency_target
+  - high_interest_debt
+  - goal_saving
+  - surplus
+
+emergency:
+  default_target_months: 6
+  min_target_months: 3
+  # 비상금은 즉시 인출 가능한 곳에만 둔다 (예금/CMA/MMF, 투자상품 제외)
+  allowed_instruments: ["정기예금", "CMA", "MMF", "파킹통장"]
+
+debt:
+  high_interest_threshold: 0.10   # 이 이상이면 목표 저축보다 상환 우선
+  payoff_method: "원리금균등"
+  variable_rate_shock_default: 0.01
+
+goal:
+  min_monthly_krw: 100000
+  loss_protection: "결혼자금·전세보증금 목표는 원금 손실 가능 상품 금지"
+
+tax_and_retirement:
+  isa:
+    annual_limit_krw: 20000000
+    total_limit_krw: 100000000
+  pension_savings:
+    annual_limit_krw: 6000000
+    credit_rate: 0.132            # 16.5% × 12/100 한도 내
+  irp:
+    annual_limit_krw: 9000000
+
+explainability:
+  required_fields: ["recommendation", "because", "trace_id", "tokens", "guards"]
+  max_reasons: 4
+  reader_test: "비기술자가 2분 안에 한 결정을 설명할 수 있어야 한다"
+
+disclaimer: "Synthetic data only. For education and demonstration only. Not financial advice."

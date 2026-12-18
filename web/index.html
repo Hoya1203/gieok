@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gieok — the planner that remembers</title>
+    <meta
+      name="description"
+      content="Gieok is a financial planner that keeps one long-term memory of a household across sessions. Synthetic data, demo only."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M6 16a10 10 0 1 1 10 10"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+            />
+            <circle cx="16" cy="16" r="3.1" fill="currentColor" />
+            <circle cx="6" cy="16" r="1.9" fill="currentColor" />
+          </svg>
+          <div class="brand-text">
+            <span class="wordmark">Gieok</span>
+            <span class="tagline">The planner that remembers</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="chip chip-mono" id="datapack-chip">giesok-household-kim</span>
+          <span class="chip" id="backend-chip" title="Memory backend">local memory</span>
+          <span class="chip chip-notice">Synthetic data · Not financial advice</span>
+        </div>
+      </header>
+
+      <main class="grid">
+        <aside class="rail">
+          <section class="rail-block">
+            <p class="eyebrow">Household</p>
+            <div class="person">
+              <span class="avatar" id="hh-initials">KH</span>
+              <div class="person-text">
+                <strong id="hh-name">Kim Haneul</strong>
+                <span id="hh-meta">29 · Busan, rented home</span>
+              </div>
+            </div>
+            <dl class="stat-list" id="hh-stats"></dl>
+          </section>
+
+          <section class="rail-block">
+            <p class="eyebrow">Sessions</p>
+            <ol class="session-list" id="session-list"></ol>
+          </section>
+
+          <section class="rail-block">
+            <p class="eyebrow">Plan versions</p>
+            <ol class="plan-list" id="plan-list">
+              <li class="empty">No plan yet</li>
+            </ol>
+          </section>
+
+          <section class="rail-block rail-foot">
+            <p class="eyebrow">Memory source</p>
+            <p class="tiny" id="rail-backend">—</p>
+            <button class="btn-ghost tiny" id="reset-btn" type="button">Reset demo</button>
+          </section>
+        </aside>
+
+        <section class="stage">
+          <div class="stage-head">
+            <div class="stage-head-text">
+              <p class="eyebrow" id="stage-eyebrow">Session 0 of 3 · before we start</p>
+              <h1 id="stage-title">One household, three sessions, one memory.</h1>
+            </div>
+            <button class="btn-primary" id="next-btn" type="button">Run Session 1 · Intake</button>
+          </div>
+
+          <div class="transcript" id="transcript" aria-live="polite"></div>
+
+          <div class="composer-wrap">
+            <form class="composer" id="composer" autocomplete="off">
+              <input
+                id="composer-input"
+                type="text"
+                maxlength="600"
+                placeholder="Ask anything — “what do you remember about the wedding fund?”"
+                aria-label="Message Gieok"
+              />
+              <button class="btn-send" type="submit" aria-label="Send">Send</button>
+            </form>
+            <p class="composer-hint">
+              Rule-based router, no LLM key needed. Try “I changed jobs”, “what if rates go up
+              1pp”, or “reset”.
+            </p>
+          </div>
+        </section>
+
+        <aside class="memory">
+          <div class="memory-head">
+            <div>
+              <p class="eyebrow">Long-term memory</p>
+              <h2><span id="mem-active">0</span> facts held</h2>
+            </div>
+            <span class="pill" id="mem-backend">local</span>
+          </div>
+          <p class="memory-note">
+            Written once, updated in place. Superseded facts stay on screen — that is the point
+            of the demo.
+          </p>
+          <div class="memory-legend">
+            <span><i class="dot dot-goal"></i>goal</span>
+            <span><i class="dot dot-constraint"></i>constraint</span>
+            <span><i class="dot dot-risk"></i>risk</span>
+            <span><i class="dot dot-decision"></i>decision</span>
+            <span><i class="dot dot-event"></i>event</span>
+            <span><i class="dot dot-fact"></i>fact</span>
+            <span><i class="dot dot-learning"></i>learning</span>
+          </div>
+          <div class="memory-list" id="memory-list">
+            <p class="empty">Nothing stored yet. Run Session 1.</p>
+          </div>
+          <div class="memory-foot">
+            <span id="mem-stats">0 active · 0 superseded · 0 shared</span>
+            <span class="tiny" id="mem-source">local knowledge × 5</span>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <dialog class="trace-dialog" id="trace-dialog">
+      <header>
+        <p class="eyebrow">Decision trace</p>
+        <button class="btn-ghost tiny" id="trace-close" type="button">Close</button>
+      </header>
+      <pre id="trace-body">—</pre>
+    </dialog>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

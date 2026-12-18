@@ -1,0 +1,78 @@
+{
+  "meta": {
+    "note": "Fully synthetic household for ContextCon demo. Not a real person. No financial advice.",
+    "created": "2026-12-14",
+    "currency": "KRW",
+    "language_note": "Source profile is kept in Korean; *_en fields are the judge-facing labels."
+  },
+  "household": {
+    "id": "kim",
+    "display_name": "김하늘 (합성)",
+    "display_name_en": "Kim Haneul",
+    "age": 29,
+    "occupation": "사회초년생, IT 서비스 기획",
+    "occupation_en": "Early-career product planner, IT services",
+    "members": 1,
+    "residence": "부산 (월세)",
+    "residence_en": "Busan, rented home"
+  },
+  "cashflow": {
+    "net_income_krw": 3200000,
+    "fixed_cost_krw": 1100000,
+    "monthly_expense_krw": 1500000,
+    "card_minimum_krw": 300000,
+    "card_balance_krw": 4200000
+  },
+  "assets": {
+    "cash_krw": 900000,
+    "emergency_fund_krw": 3000000,
+    "investments_krw": 1200000
+  },
+  "debts": [
+    {
+      "id": "jeonse-loan",
+      "name": "전세자금대출",
+      "name_en": "Jeonse deposit loan",
+      "balance_krw": 80000000,
+      "annual_rate": 0.035,
+      "type": "variable",
+      "monthly_payment_krw": 430000
+    }
+  ],
+  "goals": [
+    {
+      "id": "wedding-fund",
+      "name": "결혼자금",
+      "name_en": "Wedding fund",
+      "target_krw": 20000000,
+      "current_krw": 2000000,
+      "months_left": 36,
+      "deadline": "2029-12",
+      "constraint": "원금 손실 불가",
+      "constraint_en": "No principal loss allowed"
+    },
+    {
+      "id": "emergency-6m",
+      "name": "비상금 6개월",
+      "name_en": "6-month emergency fund",
+      "target_krw": 9000000,
+      "current_krw": 3000000,
+      "months_left": 24,
+      "constraint": "즉시 인출 가능",
+      "constraint_en": "Instantly accessible only"
+    }
+  ],
+  "risk_profile": {
+    "label": "conservative",
+    "note": "변동금리 부담이 크고 결혼자금은 원금 보전이 우선",
+    "note_en": "Variable-rate loan pressure is high; wedding money must preserve principal"
+  },
+  "life_events": [],
+  "prior_decisions": [
+    {
+      "date": "2026-11-02",
+      "text": "비상금을 먼저 6개월까지 채우고 그 다음 결혼자금 적립을 늘리기로 결정",
+      "text_en": "Fill the emergency fund to 6 months first, then raise wedding-fund saving"
+    }
+  ]
+}
