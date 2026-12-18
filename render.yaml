@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: gieok
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: MEKO_API_KEY
+        sync: false          # set once in the dashboard; never in the repo
+      - key: GIE0K_DATAPACK
+        value: gieok-household-kim
