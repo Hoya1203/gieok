@@ -254,6 +254,7 @@ class MemoryService:
         self.degraded = False
         self._failures = 0
         self.promoted_to_meko = False
+        self.last_error = ""
 
     # -- configuration ---------------------------------------------------------
 
@@ -292,8 +293,14 @@ class MemoryService:
                 "Writes go to Meko (memory_add) and recall uses Meko memory_search, both "
                 "nested under one Meko conversation per agent."
                 if self.live and not self.degraded
-                else "No MEKO_API_KEY: the deterministic local store answers every call. "
-                "Add the key to .env and restart to switch to Meko — no code change."
+                else (
+                    "Meko is configured but a call failed, so this process serves the "
+                    f"deterministic local store: {self.last_error or 'unknown error'}. "
+                    "Restart the service to try Meko again."
+                    if self.live
+                    else "No MEKO_API_KEY: the deterministic local store answers every call. "
+                    "Add the key to .env and restart to switch to Meko — no code change."
+                )
             ),
         }
 
@@ -344,6 +351,7 @@ class MemoryService:
     async def promote(self, memory_id: str) -> MemoryItem:
         item = self.local.promote(memory_id)
         self.promoted_to_meko = False
+        self.last_error = ""
         if self._meko is not None and item.meko_id:
             try:
                 conv = await self._conversation(item.agent)
@@ -394,8 +402,12 @@ class MemoryService:
     def _note_failure(self, exc: BaseException, context: dict[str, Any]) -> None:
         """One rejected call opens the circuit: the badge tells the user, not a spinner."""
         self._failures += 1
+        self.last_error = str(exc)[:160]
         self.write_log.append({**context, "error": str(exc)[:200]})
-        self.degraded = True
+        # Two failures in a row before giving up on Meko: one dropped connection is
+        # not a reason to show the local store for the rest of the demo.
+        if self._failures >= 2:
+            self.degraded = True
 
     def _map_meko_hits(self, res: Any) -> list[dict[str, Any]]:
         """Attach local ids to Meko hits when the text matches what we mirrored."""

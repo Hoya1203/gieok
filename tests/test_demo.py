@@ -96,7 +96,19 @@ async def _degraded_memory_case() -> None:
         session=1,
         turn="intake",
     )
+    # One dropped Meko call falls back for that write but does not give up on Meko.
     assert item.source == "local"
+    assert svc.degraded is False
+    assert svc.describe()["label"] == "Meko memory"
+    # Two in a row is a pattern: now the badge tells the truth and recall is local.
+    await svc.remember(
+        key="goal.emergency",
+        text="Emergency fund target KRW 9,000,000.",
+        kind="goal",
+        agent="budget-agent",
+        session=1,
+        turn="intake",
+    )
     assert svc.degraded is True
     assert svc.describe()["label"] == "Local fallback memory"
     hits = await svc.recall("wedding principal", limit=3)

@@ -90,17 +90,42 @@ class MekoMCP:
         return h
 
     async def _rpc(self, method: str, params: dict[str, Any] | None = None) -> Any:
-        self._next_id += 1
-        payload = {"jsonrpc": "2.0", "id": self._next_id, "method": method}
-        if params is not None:
-            payload["params"] = params
-        async with httpx.AsyncClient(timeout=self._timeout) as c:
-            r = await c.post(self._url, json=payload, headers=self._headers())
-            sid = r.headers.get("mcp-session-id")
-            if sid:
-                self._session_id = sid
-        if r.status_code >= 400:
-            raise MekoError(f"MCP {method} failed: {r.status_code} {r.text[:300]}")
+        """One retry on a transient failure keeps a slow host from losing Meko.
+
+        A free Render instance occasionally drops a connection mid-request; the
+        demo should ride that out instead of flipping the whole session to the
+        local store. 429/5xx and network errors retry once after a short pause.
+        """
+        last: Exception | None = None
+        for attempt in (1, 2):
+            self._next_id += 1
+            payload = {"jsonrpc": "2.0", "id": self._next_id, "method": method}
+            if params is not None:
+                payload["params"] = params
+            try:
+                async with httpx.AsyncClient(timeout=self._timeout) as c:
+                    r = await c.post(self._url, json=payload, headers=self._headers())
+                    sid = r.headers.get("mcp-session-id")
+                    if sid:
+                        self._session_id = sid
+            except httpx.HTTPError as exc:
+                last = exc
+                if attempt == 2:
+                    raise MekoError(f"MCP {method} network error: {exc}") from exc
+                await asyncio.sleep(1.5)
+                self._session_id = None
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                last = MekoError(f"{r.status_code}: {r.text[:200]}")
+                if attempt == 2:
+                    raise last
+                await asyncio.sleep(1.5)
+                continue
+            if r.status_code >= 400:
+                raise MekoError(f"MCP {method} failed: {r.status_code} {r.text[:300]}")
+            break
+        if last is not None and r is None:
+            raise MekoError(f"MCP {method} failed: {last}")
         msg = _parse_mcp_body(r.text)
         if isinstance(msg, dict) and msg.get("error"):
             raise MekoError(f"MCP {method} error: {msg['error']}")
