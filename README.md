@@ -11,6 +11,10 @@ Built on **Meko** (datapack + long-term memory + knowledge + decision traces).
 Every number on screen comes from a deterministic Python engine, so a judge can
 recompute it by hand.
 
+**Live demo:** <https://gieok.onrender.com> — free plan, so the first request after
+15 idle minutes takes about 30 seconds. **Walkthrough video:** `submission/demo.mp4`
+(2:38). **Slides:** `submission/presentation.pdf`.
+
 ![Gieok, session 2: the plan diff and the memory panel](docs/demo.png)
 
 All data in this repository is synthetic. Nothing here is financial advice.
@@ -213,7 +217,7 @@ to the live account.
 2. LLM narrative + `track_token_usage`, keeping the deterministic planner as the
    only source of numbers.
 3. Baseline vs Meko token measurement (`results.csv`) and the 5-minute demo video.
-4. Deploy: Cloudflare Pages for `web/`, Render for `server/`, Meko Cloud for memory.
+4. ~~Deploy~~ — done: Render (Singapore, free) serves the app, Meko Cloud holds memory (`docs/LIVE-RUN.md`).
 
 ## License
 
